@@ -50,8 +50,6 @@ def add_review():
 
     next_id = max((int(movie["id"]) for movie in load_movies()), default=0) + 1
 
-    # Without a line break at the end of the file, the new row would be
-    # joined to the last one.
     needs_line_break = not MOVIES_FILE.read_bytes().endswith(b"\n")
 
     with open(MOVIES_FILE, mode="a", encoding="utf-8", newline="") as csv_file:
