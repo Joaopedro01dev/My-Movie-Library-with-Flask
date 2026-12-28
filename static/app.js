@@ -22,7 +22,7 @@ buttonTheme.addEventListener("click", () => {
 const searchInput = document.querySelector("#search-input")
 const moviesLinks = document.querySelectorAll(".movie-card-link")
 
-searchInput.addEventListener("input", () => {
+searchInput?.addEventListener("input", () => {
     const searchTerm = searchInput.value.toLowerCase()
 
     moviesLinks.forEach(link => {

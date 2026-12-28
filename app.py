@@ -1,73 +1,74 @@
-from flask import Flask, render_template, request, redirect, url_for
-from datetime import datetime
 import csv
+from datetime import date
+from pathlib import Path
+
+from flask import Flask, redirect, render_template, request, url_for
 
 app = Flask(__name__)
 
-@app.route("/")
-def index():
-    movies = []
-    with open('movies.csv', mode='r', encoding='utf-8') as csv_file:
-        csv_reader = csv.DictReader(csv_file)
-        for row in csv_reader:
-            movies.append(row)
+MOVIES_FILE = Path(__file__).parent / "movies.csv"
 
-    return render_template("index.html", movies=movies)
+
+def load_movies():
+    with open(MOVIES_FILE, mode="r", encoding="utf-8", newline="") as csv_file:
+        return list(csv.DictReader(csv_file))
+
+
+@app.get("/")
+def index():
+    return render_template("index.html", movies=load_movies())
+
 
 @app.get("/movie/<int:movie_id>")
 def movie_details(movie_id):
-    found_movie = None
+    for movie in load_movies():
+        if int(movie["id"]) == movie_id:
+            return render_template("movie-details.html", movie=movie)
 
-    with open('movies.csv', mode='r', encoding='utf-8') as csv_file:
-        csv_reader = csv.DictReader(csv_file)
+    return "Movie not found!", 404
 
-        for movie in csv_reader:
-           
-            if int(movie["id"]) == movie_id:
-                found_movie = movie
-                break
-    
-    if found_movie:
-        return render_template("movie-details.html", movie=found_movie)
-
-    else:
-        return "Movie not found!", 404
 
 @app.get("/add-review")
 def show_add_form():
     return render_template("add-review.html")
 
+
 @app.post("/add-review")
 def add_review():
-    with open("movies.csv", mode='r', encoding="utf-8") as csv_file:
-        reader = list(csv.reader(csv_file))
-        last_id = 0
-        if len(reader) > 1:
-            last_row = reader[-1]
+    form = request.form
 
-        if last_row:
-            last_id = int(last_row[0])
+    if not all(form.get(field, "").strip() for field in ("title", "image_url")):
+        return "Please fill in all required fields.", 400
 
-        next_id = last_id + 1
+    if form.get("rating") not in ("1", "2", "3", "4", "5"):
+        return "The rating must be between 1 and 5 stars.", 400
 
-    watched_date_raw = request.form.get("watched_date")
-    date_object = datetime.strptime(watched_date_raw, "%Y-%m-%d")
-    formated_date = date_object.strftime("%m/%d/%Y")
+    try:
+        watched_date = date.fromisoformat(form.get("watched_date", ""))
+    except ValueError:
+        return "Please enter a valid watched date.", 400
 
-    new_movie_data = [
-        next_id,
-        request.form.get("title"),
-        request.form.get("image_url"),
-        request.form.get("rating"),
-        formated_date,
-        request.form.get("review"),
-    ]
+    next_id = max((int(movie["id"]) for movie in load_movies()), default=0) + 1
 
-    with open("movies.csv", mode='a', encoding="utf-8", newline="") as csv_file:
-        writer = csv.writer(csv_file)
-        writer.writerow(new_movie_data)
-    
+    # Without a line break at the end of the file, the new row would be
+    # joined to the last one.
+    needs_line_break = not MOVIES_FILE.read_bytes().endswith(b"\n")
+
+    with open(MOVIES_FILE, mode="a", encoding="utf-8", newline="") as csv_file:
+        if needs_line_break:
+            csv_file.write("\n")
+
+        csv.writer(csv_file).writerow([
+            next_id,
+            form["title"].strip(),
+            form["image_url"].strip(),
+            form["rating"],
+            watched_date.isoformat(),
+            form.get("review", "").strip(),
+        ])
+
     return redirect(url_for("index"))
+
 
 if __name__ == "__main__":
     app.run(debug=True)
